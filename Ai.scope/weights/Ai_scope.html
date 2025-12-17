@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai.Scope - v1.0.2 (CDN Fix)</title>
+    <script defer src="https://unpkg.com/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        /* CSS is identical to the previous version, trimmed for brevity */
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap');
+        body{background-color:#0a0a0a;color:#00ff41;font-family:'Roboto Mono',monospace;margin:0;padding:10px;overflow:hidden;height:100vh;box-sizing:border-box;display:flex;flex-direction:column}
+        .screen-flash{animation:flash .1s ease-out}
+        @keyframes flash{from{background-color:#fff}to{background-color:#0a0a0a}}
+        .title-bar{text-align:center;color:#ffffffaa;padding-bottom:10px;font-size:1.1em;flex-shrink:0}
+        .title-bar sub{font-size:.7em;color:#00ff41}
+        .scope-container{display:grid;grid-template-columns:280px 1fr 280px;gap:10px;width:100%;flex-grow:1;max-width:1800px;margin:0 auto;min-height:0}
+        .display-panel{border:2px solid #00ff41;background-color:#000000a8;padding:15px;border-radius:5px;overflow-y:auto;display:flex;flex-direction:column}
+        .display-panel h2{text-align:center;margin-top:0;margin-bottom:20px;color:#fff;border-bottom:1px solid #00ff41;padding-bottom:10px;font-weight:700;flex-shrink:0}
+        .data-group{margin-bottom:25px}
+        .data-group h3{color:#fff;font-size:1em;margin-bottom:10px;border-bottom:1px dashed #00ff4155;padding-bottom:5px}
+        .data-row{display:flex;justify-content:space-between;margin-bottom:8px;font-size:.9em}
+        .data-label{color:#ffffff99}
+        .data-value{font-weight:700}
+        .ammo-low{color:#ffd900}
+        .ammo-empty{color:#ff0000}
+        select{width:100%;background-color:#111;color:#00ff41;border:1px solid #00ff41;padding:5px;border-radius:3px;font-family:'Roboto Mono',monospace;margin-bottom:15px}
+        #center-display{position:relative;padding:0;justify-content:center;align-items:center;overflow:hidden}
+        #camera-feed{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+        #overlay{position:absolute;top:0;left:0;width:100%;height:100%}
+        .crosshair{position:absolute;color:red;font-size:2.5em;font-weight:100;text-shadow:0 0 5px #000}
+        .action-buttons{display:flex;gap:10px;margin-top:15px}
+        .action-buttons button{flex-grow:1;background-color:#00ff4122;border:1px solid #00ff41;color:#00ff41;padding:10px;font-family:'Roboto Mono',monospace;font-size:1em;border-radius:3px;cursor:pointer;transition:background-color .2s}
+        .action-buttons button:hover{background-color:#00ff4144}
+        .action-buttons button:disabled{background-color:#ff000022;border-color:red;color:red;cursor:not-allowed}
+        #reload-button{display:none}
+        .warning-text{color:red;text-align:center;font-weight:700;margin-top:15px;height:20px}
+        #ai-status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;background-color:#000000a8;padding:20px;border:1px solid #00ff41;border-radius:5px;z-index:100;text-align:center}
+        #ai-status.error{color:red;border-color:red}
+    </style>
+</head>
+<body>
+    <div id="main-container">
+        <div class="title-bar"> Ai.Scope <sub>by Ayush kumar and team</sub> </div>
+        <div class="scope-container">
+            <div id="left-display" class="display-panel">
+                <h2>BALLISTICS & ENV.</h2>
+                <div class="data-group">
+                    <h3>ENVIRONMENTAL</h3>
+                    <select id="weather-preset"><option value="p1">Preset: Calm, Clear Day</option><option value="live">Live Weather (Greater Noida)</option><option value="p2">Preset: Hot & Humid</option><option value="p3">Preset: Strong Crosswind</option><option value="p4">Preset: Cold, Dense Air</option><option value="p5">Preset: High Altitude</option><option value="p9">Preset: Foggy Morning</option></select>
+                    <div class="data-row"><span class="data-label">WIND:</span><span class="data-value" id="wind-value">-- mph</span></div>
+                    <div class="data-row"><span class="data-label">TEMP:</span><span class="data-value" id="temp-value">-- &deg;C</span></div>
+                    <div class="data-row"><span class="data-label">HUMIDITY:</span><span class="data-value" id="humidity-value">-- %</span></div>
+                    <div class="data-row"><span class="data-label">PRESSURE:</span><span class="data-value" id="pressure-value">-- inHg</span></div>
+                    <div class="data-row"><span class="data-label">VISIBILITY:</span><span class="data-value" id="visibility-value">--</span></div>
+                    <div class="data-row"><span class="data-label">ANGLE:</span><span class="data-value" id="angle-value">0 &deg;</span></div>
+                </div>
+                <div class="data-group">
+                    <h3>FIREARM PROFILE</h3>
+                    <select id="firearm-preset"><option value="f1">AR-15 | 5.56 NATO | 62gr</option><option value="f2">R700 | .308 Win | 175gr</option><option value="f3">DMR | 6.5 CM | 140gr</option><option value="f4">Barrett | .50 BMG | 661gr</option><option value="f5">Ruger | .22 LR | 40gr</option><option value="f8">Precision | .338 LM | 285gr</option></select>
+                    <div class="data-row"><span class="data-label">MUZZLE VEL:</span><span class="data-value" id="mv-value">---- fps</span></div>
+                    <div class="data-row"><span class="data-label">BALLISTIC COEF:</span><span class="data-value" id="bc-value">G1 ----</span></div>
+                    <div class="data-row"><span class="data-label">AMMO:</span><span class="data-value" id="ammo-count">--/--</span></div>
+                </div>
+            </div>
+            <div id="center-display" class="display-panel">
+                 <video id="camera-feed" autoplay playsinline></video>
+                 <canvas id="overlay"></canvas>
+                 <div id="ai-status">INITIALIZING...</div>
+                 <div class="crosshair">+</div>
+            </div>
+            <div id="right-display" class="display-panel">
+                <h2>TARGET ASSESSMENT</h2>
+                <div class="data-group">
+                    <h3>IDENTIFICATION</h3>
+                     <div class="data-row"><span class="data-label">ID:</span><span class="data-value" id="target-id">---</span></div>
+                     <div class="data-row"><span class="data-label">CONFIDENCE:</span><span class="data-value" id="target-confidence">-- %</span></div>
+                </div>
+                <div class="data-group">
+                    <h3>THREAT LEVEL</h3>
+                     <div class="data-row"><span class="data-label">STATUS:</span><span class="data-value" id="threat-status">ANALYZING...</span></div>
+                </div>
+                <div class="data-group">
+                    <h3>ENGAGEMENT DATA</h3>
+                     <div class="data-row"><span class="data-label">RANGE:</span><span class="data-value" id="target-range">-- m</span></div>
+                     <div class="data-row"><span class="data-label">SHOT PROB:</span><span class="data-value" id="shot-prob">-- %</span></div>
+                     <div class="action-buttons"><button id="shoot-button">SHOOT</button><button id="reload-button">RELOAD</button></div>
+                     <div id="reload-warning" class="warning-text"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const aiStatus = document.getElementById('ai-status');
+            const videoElement = document.getElementById('camera-feed');
+            const canvas = document.getElementById('overlay');
+            // Other DOM elements... (unchanged)
+
+            async function loadAIModels() {
+                // UPDATED: Loading models from a new source
+                const MODEL_URL = 'https://unpkg.com/face-api.js@0.22.2/weights';
+                try {
+                    aiStatus.textContent = 'Loading Face Detector...';
+                    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+                    
+                    aiStatus.textContent = 'Loading Facial Landmarks...';
+                    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+                    
+                    aiStatus.textContent = 'Loading Recognition Model...';
+                    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+                    
+                } catch (error) {
+                    console.error("AI Model Loading Error:", error);
+                    aiStatus.textContent = 'MODEL LOAD FAILED\nCheck console (F12) for details.';
+                    aiStatus.classList.add('error');
+                    return false;
+                }
+                return true;
+            }
+
+            async function setupApplication() {
+                if (typeof faceapi === 'undefined') {
+                    aiStatus.textContent = 'AI Library Failed to Load.\nCheck ad-blocker or network.';
+                    aiStatus.classList.add('error');
+                    return;
+                }
+                const modelsLoaded = await loadAIModels();
+                if (!modelsLoaded) return;
+
+                aiStatus.textContent = 'Starting Camera...';
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
+                    videoElement.srcObject = stream;
+                } catch (error) {
+                    console.error("Camera Error:", error);
+                    aiStatus.textContent = 'CAMERA ERROR\nPlease grant permission.';
+                    aiStatus.classList.add('error');
+                    return;
+                }
+                
+                videoElement.addEventListener('play', () => {
+                    aiStatus.style.display = 'none';
+                    startDetection();
+                });
+            }
+            
+            // --- All other functions are unchanged and included for completeness ---
+            const mainContainer=document.querySelector("body"),weatherSelect=document.getElementById("weather-preset"),windValue=document.getElementById("wind-value"),tempValue=document.getElementById("temp-value"),humidityValue=document.getElementById("humidity-value"),pressureValue=document.getElementById("pressure-value"),visibilityValue=document.getElementById("visibility-value"),firearmSelect=document.getElementById("firearm-preset"),mvValue=document.getElementById("mv-value"),bcValue=document.getElementById("bc-value"),ammoCount=document.getElementById("ammo-count"),shootButton=document.getElementById("shoot-button"),reloadButton=document.getElementById("reload-button"),reloadWarning=document.getElementById("reload-warning"),targetId=document.getElementById("target-id"),targetConfidence=document.getElementById("target-confidence"),threatStatus=document.getElementById("threat-status"),targetRange=document.getElementById("target-range"),shotProb=document.getElementById("shot-prob");const weatherData={live:{wind:"6 mph SW",temp:"29",humidity:"82",pressure:"29.71",visibility:"Good"},p1:{wind:"1 mph E",temp:"25",humidity:"50",pressure:"29.92",visibility:"Excellent"},p2:{wind:"5 mph S",temp:"35",humidity:"90",pressure:"29.80",visibility:"Good"},p3:{wind:"15 mph L>R",temp:"18",humidity:"65",pressure:"29.90",visibility:"Excellent"},p4:{wind:"2 mph NW",temp:"-10",humidity:"40",pressure:"30.50",visibility:"Excellent"},p5:{wind:"12 mph SW",temp:"10",humidity:"30",pressure:"24.89",visibility:"Excellent"},p9:{wind:"0 mph",temp:"8",humidity:"100",pressure:"30.10",visibility:"Poor (Fog)"}},firearmData={f1:{mv:"3100 fps",bc:"G1 0.304",capacity:30},f2:{mv:"2650 fps",bc:"G1 0.505",capacity:5},f3:{mv:"2750 fps",bc:"G7 0.307",capacity:20},f4:{mv:"2750 fps",bc:"G1 1.050",capacity:10},f5:{mv:"1280 fps",bc:"G1 0.150",capacity:10},f8:{mv:"3050 fps",bc:"G7 0.419",capacity:5}};let currentAmmo=0,currentCapacity=0;function updateWeatherDisplay(){const e=weatherData[weatherSelect.value];windValue.textContent=e.wind,tempValue.innerHTML=`${e.temp} &deg;C`,humidityValue.textContent=`${e.humidity} %`,pressureValue.textContent=`${e.pressure} inHg`,visibilityValue.textContent=e.visibility}function updateFirearmDisplay(){const e=firearmData[firearmSelect.value];mvValue.textContent=e.mv,bcValue.textContent=e.bc,currentCapacity=e.capacity,currentAmmo=currentCapacity,updateAmmoDisplay(),resetCombatState()}function updateAmmoDisplay(){ammoCount.textContent=`${currentAmmo} / ${currentCapacity}`,ammoCount.classList.remove("ammo-low","ammo-empty"),0===currentAmmo?ammoCount.classList.add("ammo-empty"):currentAmmo<=5&&ammoCount.classList.add("ammo-low")}function resetCombatState(){shootButton.disabled=!1,reloadWarning.textContent="",reloadButton.style.display="none",shootButton.style.display="block"}
+            function startDetection(){setInterval(async()=>{if(!videoElement.paused&&!videoElement.ended){const e=await faceapi.detectAllFaces(videoElement,new faceapi.TinyFaceDetectorOptions).withFaceLandmarks().withFaceDescriptors(),t={width:videoElement.clientWidth,height:videoElement.clientHeight};faceapi.matchDimensions(canvas,t);const n=faceapi.resizeResults(e,t);canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height),faceapi.draw.drawDetections(canvas,n),function(e){if(e.length>0){const t=e[0].detection.box,n=Math.round(500/t.height);targetId.textContent="Human",targetConfidence.textContent=`${Math.round(100*e[0].detection.score)} %`,threatStatus.textContent="UNKNOWN",targetRange.textContent=`${n} m`,shotProb.textContent=`${Math.max(0,99-n/5)} %`}else targetId.textContent="---",targetConfidence.textContent="-- %",threatStatus.textContent="ANALYZING...",targetRange.textContent="-- m",shotProb.textContent="-- %"}(n)}},100)}
+            shootButton.addEventListener("click",()=>{currentAmmo>0&&(currentAmmo--,updateAmmoDisplay(),mainContainer.classList.add("screen-flash"),setTimeout(()=>{mainContainer.classList.remove("screen-flash")},100),0===currentAmmo&&(shootButton.disabled=!0,shootButton.style.display="none",reloadButton.style.display="block",reloadWarning.textContent="RELOAD REQUIRED"))}),reloadButton.addEventListener("click",()=>{currentAmmo=currentCapacity,updateAmmoDisplay(),resetCombatState()}),weatherSelect.addEventListener("change",updateWeatherDisplay),firearmSelect.addEventListener("change",updateFirearmDisplay);
+            
+            updateWeatherDisplay();
+            updateFirearmDisplay();
+            setupApplication();
+        });
+    </script>
+</body>
+</html>

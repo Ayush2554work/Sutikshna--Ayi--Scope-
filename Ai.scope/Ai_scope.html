@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai.Scope - Definitive Edition</title>
+    <script defer src="https://unpkg.com/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap');
+        html,body{overflow:hidden;height:100%;margin:0}
+        body{background-color:#0a0a0a;color:#00ff41;font-family:'Roboto Mono',monospace;display:flex;flex-direction:column}
+        .title-bar{text-align:center;color:#ffffffaa;padding:10px 0;font-size:1.1em;flex-shrink:0;z-index:10}
+        .title-bar sub{font-size:.7em;color:#00ff41}
+        .scope-container{display:flex;justify-content:space-between;gap:10px;width:100%;flex-grow:1;min-height:0;padding:0 10px 10px;box-sizing:border-box}
+        .display-panel{border:2px solid #00ff41;background-color:#00000a8;padding:15px;border-radius:5px;overflow-y:auto;display:flex;flex-direction:column}
+        #left-display,#right-display{width:300px;flex-shrink:0}
+        #center-display{flex-grow:1;position:relative;padding:0;overflow:hidden;cursor:none}
+        #video-container{width:100%;height:100%;position:absolute;transition:transform .1s linear;transform-origin:center center}
+        .night-vision-mode{filter:grayscale(1) brightness(1.5) contrast(2) sepia(100%) hue-rotate(50deg)}
+        .thermal-mode{filter:contrast(200%) hue-rotate(280deg)}
+        #camera-feed,#overlay{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+        #scope-overlay{position:absolute;width:450px;height:450px;border:4px solid #fff;border-radius:50%;box-shadow:0 0 0 9999px rgba(0,0,0,.85);pointer-events:none;transform:translate(-50%,-50%)}
+        #crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:50px;height:50px}
+        #crosshair::before,#crosshair::after{content:'';position:absolute;background-color:red;transition:background-color .1s ease}
+        #crosshair::before{width:2px;height:100%;top:0;left:calc(50% - 1px)}
+        #crosshair::after{width:100%;height:2px;top:calc(50% - 1px);left:0}
+        #crosshair.red::before,#crosshair.red::after{background-color:red}
+        #crosshair.blue::before,#crosshair.blue::after{background-color:#00a1ff}
+        #crosshair.green::before,#crosshair.green::after{background-color:#00ff41}
+        .data-group{margin-bottom:25px}
+        .data-group h3{color:#fff;font-size:1em;margin-bottom:10px;border-bottom:1px dashed #00ff4155;padding-bottom:5px}
+        .data-row{display:flex;justify-content:space-between;margin-bottom:8px;font-size:.9em}
+        .data-label{color:#ffffff99}
+        .data-value{font-weight:700}
+        .ammo-low{color:#ffd900}
+        .ammo-empty{color:#ff0000}
+        .action-buttons{display:flex;gap:10px;margin-top:15px}
+        .action-buttons button{flex-grow:1;background-color:#00ff4122;border:1px solid #00ff41;color:#00ff41;padding:10px;font-family:'Roboto Mono',monospace;font-size:1em;border-radius:3px;cursor:pointer;transition:background-color .2s}
+        .action-buttons button:disabled{background-color:#80808022;border-color:#808080;color:#808080;cursor:not-allowed}
+        #record-button.recording{background-color:red;color:#fff;border-color:#fff}
+        .controls-hint{text-align:center;color:#ffffff99;margin-top:20px;border-top:1px dashed #00ff4155;padding-top:15px;font-size:.9em}
+        #ai-status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;background-color:#000000a8;padding:20px;border:1px solid #00ff41;border-radius:5px;z-index:100;text-align:center}
+        select{width:100%;background-color:#111;color:#00ff41;border:1px solid #00ff41;padding:5px;border-radius:3px;font-family:'Roboto Mono',monospace;margin-bottom:15px}
+        .screen-flash{animation:flash .1s ease-out}
+        @keyframes flash{from{background-color:#fff}to{background-color:#0a0a0a}}
+    </style>
+</head>
+<body>
+    <div class="title-bar"> Ai.Scope <sub>by Ayush kumar and team</sub> </div>
+    <div class="scope-container">
+        <div id="left-display" class="display-panel"></div>
+        <div id="center-display" class="display-panel">
+             <div id="video-container">
+                <video id="camera-feed" autoplay playsinline></video>
+                <canvas id="overlay"></canvas>
+             </div>
+             <div id="scope-overlay">
+                <div id="crosshair" class="red"></div>
+             </div>
+             <div id="ai-status">INITIALIZING...</div>
+        </div>
+        <div id="right-display" class="display-panel"></div>
+    </div>
+    <audio id="shoot-sound" src="data:audio/wav;base64,UklGRigBAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQBAADp/1v/W/9c/1z/XP9c/1z/W/9c/1z/XP9c/1z/W/9b/1v/W/9c/1z/XP9c/1z/XP9c/1z/W/9c/1z/XP9c/1z/W/9b/1v/W/9c/1z/XP9c/1z/XP9c/1z/W/9c/1z/XP9c/1z/W/9b/1v/W/9c/1z/XP9c/1z/XP9c/1z/W/9c/1z/XP9c/1z/W/9b/1v/W/9c/1z/XP9c/1z/XP9c/1z/W/9c/1z/XP9c/1z/W/9b/1v/XP9d/17/Xv9f/1//Yf9h/2P/Y/9l/2X/Zv9m/2f/Z/9p/2n/av9q/2v/a/9s/2z/bv9u/3D/c/91/3X/ef96/4D/hf+M/5T/n/+l/6z/rv+z/7f/uf+8/7//wP/B/8L/wv/F/8X/xf/F/8X/xf/F/8X/xf/F/8X/xf/F/8X/xf/F/8T/wP/A/7//u/+5/7b/sv+u/6v/pP+d/5P/jP+H/3//dv9x/2v/Zv9j/1//Wf9a/1n/Wf9Z/1n/Wf9Y/1j/WP9Y/1j/V/9W/1b/Vf9V/1T/U/9T/1L/Uv9R/1H/UP9Q/0//T/9N/03/S/9L/0n/Sf9I/0j/Rv9G/0X/Rf9E/0T/Q/9D/0L/Qv9B/0H/P/8//z7/Pv89/z3/Ov86/zn/Of84/zj/Nf81/zT/NP8y/zL/Mf8x/y//L/8u/y7/K/8r/yn/Kf8o/yj/J/8n/yX/Jf8k/yT/Iv8i/yH/If8g/yD/H/8f/x3/Hf8c/xz/Gv8a/xn/Gf8Y/xj/F/8X/xb/Fv8U/xT/E/8T/xL/Ev8R/xH/EP8Q/w=="></audio>
+    <audio id="reload-sound" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAD//w=="></audio>
+
+    <script>
+        document.getElementById('left-display').innerHTML = `<h2>BALLISTICS & ENV.</h2><div class="data-group"><h3>SETTINGS</h3><label class="data-label">VISION MODE</label><select id="vision-mode"><option value="normal">Normal Spectrum</option><option value="night-vision">Night Vision</option><option value="thermal">Thermal</option></select></div><div class="data-group"><h3>ENVIRONMENTAL</h3><select id="weather-preset"><option value="live">Live Weather (Greater Noida)</option><option value="p1">Preset: Calm, Clear Day</option><option value="p2">Preset: Hot & Humid</option><option value="p3">Preset: Strong Crosswind</option><option value="p4">Preset: Cold, Dense Air</option><option value="p5">Preset: High Altitude</option><option value="p6">Preset: Light Rain</option><option value="p7">Preset: Headwind</option><option value="p8">Preset: Tailwind</option><option value="p9">Preset: Foggy Morning</option><option value="p10">Preset: Dusk Conditions</option></select><div class="data-row"><span class="data-label">WIND:</span><span class="data-value" id="wind-value">-- mph</span></div><div class="data-row"><span class="data-label">TEMP:</span><span class="data-value" id="temp-value">-- &deg;C</span></div><div class="data-row"><span class="data-label">HUMIDITY:</span><span class="data-value" id="humidity-value">-- %</span></div><div class="data-row"><span class="data-label">PRESSURE:</span><span class="data-value" id="pressure-value">-- inHg</span></div><div class="data-row"><span class="data-label">VISIBILITY:</span><span class="data-value" id="visibility-value">--</span></div><div class="data-row"><span class="data-label">ANGLE:</span><span class="data-value" id="angle-value">0 &deg;</span></div></div><div class="data-group"><h3>FIREARM PROFILE</h3><select id="firearm-preset"><option value="f1">AR-15 | 5.56 NATO | 62gr</option><option value="f2">R700 | .308 Win | 175gr</option><option value="f3">DMR | 6.5 CM | 140gr</option><option value="f4">Barrett | .50 BMG | 661gr</option><option value="f5">Ruger | .22 LR | 40gr</option><option value="f6">AKM | 7.62x39 | 123gr</option><option value="f7">SVD | 7.62x54R | 150gr</option><option value="f8">Precision | .338 LM | 285gr</option><option value="f9">Scout | .243 Win | 95gr</option><option value="f10">PCC | 9mm | 124gr</option></select><div class="data-row"><span class="data-label">MUZZLE VEL:</span><span class="data-value" id="mv-value">---- fps</span></div><div class="data-row"><span class="data-label">BALLISTIC COEF:</span><span class="data-value" id="bc-value">G1 ----</span></div><div class="data-row"><span class="data-label">AMMO:</span><span class="data-value" id="ammo-count">--/--</span></div></div>`;
+        document.getElementById('right-display').innerHTML = `<h2>TARGET ASSESSMENT</h2><div class="data-group"><h3>IDENTIFICATION</h3><div class="data-row"><span class="data-label">ID:</span><span class="data-value" id="target-id">---</span></div><div class="data-row"><span class="data-label">CONFIDENCE:</span><span class="data-value" id="target-confidence">-- %</span></div></div><div class="data-group"><h3>THREAT LEVEL</h3><div class="data-row"><span class="data-label">STATUS:</span><span class="data-value" id="threat-status">ANALYZING...</span></div></div><div class="data-group"><h3>ENGAGEMENT DATA</h3><div class="data-row"><span class="data-label">RANGE:</span><span class="data-value" id="target-range">-- m</span></div><div class="data-row"><span class="data-label">AIM ADJUST:</span><span class="data-value" id="aim-adjust">--</span></div><div class="data-row"><span class="data-label">SHOT PROB:</span><span class="data-value" id="shot-prob">-- %</span></div></div><div class="data-group"><h3>CONTROLS</h3><div class="controls-hint">[SPACE] Shoot | [SHIFT] Reload<br>[SCROLL] Zoom</div><div class="action-buttons"><button id="record-button">Start Rec</button><button id="download-button" disabled>Download</button></div></div>`;
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            const aiStatus = document.getElementById('ai-status');
+            const videoContainer = document.getElementById('video-container');
+            const videoElement = document.getElementById('camera-feed');
+            const canvas = document.getElementById('overlay');
+            const centerDisplay = document.getElementById('center-display');
+            const scopeOverlay = document.getElementById('scope-overlay');
+            const crosshair = document.getElementById('crosshair');
+            const visionModeSelect = document.getElementById('vision-mode');
+            const weatherSelect = document.getElementById('weather-preset');
+            const windValue = document.getElementById('wind-value');
+            const tempValue = document.getElementById('temp-value');
+            const humidityValue = document.getElementById('humidity-value');
+            const pressureValue = document.getElementById('pressure-value');
+            const visibilityValue = document.getElementById('visibility-value');
+            const firearmSelect = document.getElementById('firearm-preset');
+            const mvValue = document.getElementById('mv-value');
+            const bcValue = document.getElementById('bc-value');
+            const ammoCount = document.getElementById('ammo-count');
+            const targetIdElem = document.getElementById('target-id');
+            const targetConfidenceElem = document.getElementById('target-confidence');
+            const threatStatusElem = document.getElementById('threat-status');
+            const targetRangeElem = document.getElementById('target-range');
+            const aimAdjustElem = document.getElementById('aim-adjust');
+            const shotProbElem = document.getElementById('shot-prob');
+            const shootSound = document.getElementById('shoot-sound');
+            const reloadSound = document.getElementById('reload-sound');
+            const recordButton = document.getElementById('record-button');
+            const downloadButton = document.getElementById('download-button');
+            const reloadWarning = document.createElement('div');
+            reloadWarning.className = 'warning-text';
+            document.querySelector('.controls-hint').appendChild(reloadWarning);
+
+            const weatherData={'live':{wind:6,temp:'29',humidity:'82',pressure:'29.71',visibility:'Good'},'p1':{wind:1,temp:'25',humidity:'50',pressure:'29.92',visibility:'Excellent'},'p2':{wind:5,temp:'35',humidity:'90',pressure:'29.80',visibility:'Good'},'p3':{wind:15,temp:'18',humidity:'65',pressure:'29.90',visibility:'Excellent'},'p4':{wind:2,temp:'-10',humidity:'40',pressure:'30.50',visibility:'Excellent'},'p5':{wind:12,temp:'10',humidity:'30',pressure:'24.89',visibility:'Excellent'},'p6':{wind:8,temp:'15',humidity:'95',pressure:'29.60',visibility:'Moderate'},'p7':{wind:10,temp:'22',humidity:'60',pressure:'30.00',visibility:'Good'},'p8':{wind:10,temp:'22',humidity:'60',pressure:'30.00',visibility:'Good'},'p9':{wind:0,temp:'8',humidity:'100',pressure:'30.10',visibility:'Poor (Fog)'},'p10':{wind:3,temp:'19',humidity:'70',pressure:'29.95',visibility:'Moderate'}};
+            const firearmData={'f1':{mv:3100,bc:.304,capacity:30},'f2':{mv:2650,bc:.505,capacity:5},'f3':{mv:2750,bc:.618,capacity:20},'f4':{mv:2750,bc:1.05,capacity:10},'f5':{mv:1280,bc:.15,capacity:10},'f6':{mv:2350,bc:.293,capacity:30},'f7':{mv:2800,bc:.468,capacity:10},'f8':{mv:3050,bc:.783,capacity:5},'f9':{mv:3150,bc:.381,capacity:4},'f10':{mv:1350,bc:.161,capacity:17}};
+            
+            let faceMatcher, smoothedAimPoint = null, currentAmmo = 0, currentCapacity = 0, zoomLevel = 1.0, mediaRecorder, recordedChunks = [];
+            
+            function calculateAimPoint(range, headPos) {
+                const gravity = 9.8, selectedFirearm = firearmData[firearmSelect.value], selectedWeather = weatherData[weatherSelect.value];
+                const muzzle_vel_mps = selectedFirearm.mv * 0.3048, wind_mps = selectedWeather.wind * 0.44704;
+                const time_of_flight = range / muzzle_vel_mps, drop_meters = 0.5 * gravity * Math.pow(time_of_flight, 2);
+                const drift_meters = wind_mps * time_of_flight * 0.7;
+                const pixels_per_meter_at_range = 800 / range; 
+                aimAdjustElem.textContent = `DROP: ${drop_meters.toFixed(1)}m|DRIFT: ${drift_meters.toFixed(1)}m`;
+                return { x: headPos.x + (drift_meters * pixels_per_meter_at_range), y: headPos.y - (drop_meters * pixels_per_meter_at_range) };
+            }
+            
+            function startRecognition() {
+                const displaySize = { width: videoElement.clientWidth, height: videoElement.clientHeight };
+                faceapi.matchDimensions(canvas, displaySize);
+                let mousePos = { x: displaySize.width / 2, y: displaySize.height / 2 };
+
+                centerDisplay.addEventListener('mousemove', (e) => {
+                    const rect = centerDisplay.getBoundingClientRect();
+                    mousePos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+                    scopeOverlay.style.left = `${mousePos.x}px`;
+                    scopeOverlay.style.top = `${mousePos.y}px`;
+                });
+                centerDisplay.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    zoomLevel -= e.deltaY * 0.001;
+                    zoomLevel = Math.min(Math.max(1, zoomLevel), 4);
+                    videoContainer.style.transform = `scale(${zoomLevel})`;
+                });
+
+                setInterval(async () => {
+                    const detections = await faceapi.detectAllFaces(videoElement, new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
+                    const resizedDetections = faceapi.resizeResults(detections, displaySize);
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.save();
+                    ctx.scale(-1, 1);
+                    ctx.translate(-canvas.width, 0);
+                    ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+                    ctx.restore();
+                    
+                    const results = resizedDetections.map(d => faceMatcher.findBestMatch(d.descriptor));
+                    const target = results.find(r => r.label !== 'unknown');
+                    const targetDetection = resizedDetections.find((d, i) => results[i].label !== 'unknown');
+
+                    if (target && targetDetection) {
+                        const landmarks = targetDetection.landmarks;
+                        const eyeMidPoint = { x: (landmarks.getLeftEye()[0].x + landmarks.getRightEye()[3].x) / 2, y: (landmarks.getLeftEye()[0].y + landmarks.getRightEye()[3].y) / 2 };
+                        
+                        // ** BUG FIX FOR ZOOM COORDINATES **
+                        // We must translate the AI coordinates into the zoomed space for an accurate comparison.
+                        const containerCenter = { x: displaySize.width / 2, y: displaySize.height / 2 };
+                        const mirroredEyeMidPoint = { x: displaySize.width - eyeMidPoint.x, y: eyeMidPoint.y };
+                        
+                        const headPos = {
+                            x: containerCenter.x + (mirroredEyeMidPoint.x - containerCenter.x) * zoomLevel,
+                            y: containerCenter.y + (mirroredEyeMidPoint.y - containerCenter.y) * zoomLevel
+                        };
+
+                        const range = Math.round(500 / (targetDetection.detection.box.height * zoomLevel));
+                        const rawAimPoint = calculateAimPoint(range, headPos);
+                        if (!smoothedAimPoint) { smoothedAimPoint = rawAimPoint; } 
+                        else { smoothedAimPoint.x += (rawAimPoint.x - smoothedAimPoint.x) * 0.3; smoothedAimPoint.y += (rawAimPoint.y - smoothedAimPoint.y) * 0.3; }
+                        
+                        // Translate mouse position into the zoomed coordinate space
+                        const scaledMousePos = {
+                            x: containerCenter.x + (mousePos.x - containerCenter.x) / zoomLevel,
+                            y: containerCenter.y + (mousePos.y - containerCenter.y) / zoomLevel
+                        };
+
+                        const dx = smoothedAimPoint.x - scaledMousePos.x, dy = smoothedAimPoint.y - scaledMousePos.y;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        // Draw the visuals on the un-zoomed canvas space
+                        const blueZoneRadius = 100, greenZoneRadius = 30;
+                        ctx.beginPath(); ctx.arc(smoothedAimPoint.x, smoothedAimPoint.y, blueZoneRadius, 0, 2 * Math.PI);
+                        ctx.strokeStyle = 'rgba(0, 161, 255, 0.7)'; ctx.lineWidth = 2; ctx.stroke();
+                        ctx.beginPath(); ctx.arc(smoothedAimPoint.x, smoothedAimPoint.y, 8, 0, 2 * Math.PI);
+                        ctx.fillStyle = 'white'; ctx.fill();
+
+                        crosshair.className = (distance < greenZoneRadius) ? 'green' : (distance < blueZoneRadius) ? 'blue' : 'red';
+                    } else {
+                        smoothedAimPoint = null;
+                        crosshair.className = 'red';
+                    }
+                    updateRightPanel(results, resizedDetections);
+                }, 100);
+            }
+            
+            // --- All other setup and UI functions ---
+            function updateWeatherDisplay(){const e=weatherData[weatherSelect.value];windValue.textContent=`${e.wind} mph`,tempValue.innerHTML=`${e.temp} &deg;C`,humidityValue.textContent=`${e.humidity} %`,pressureValue.textContent=`${e.pressure} inHg`,visibilityValue.textContent=e.visibility}
+            function updateFirearmDisplay(){const e=firearmData[firearmSelect.value];mvValue.textContent=`${e.mv} fps`,bcValue.textContent=`G1 ${e.bc}`,currentCapacity=e.capacity,currentAmmo=e.capacity,updateAmmoDisplay(),reloadWarning.textContent=''}
+            function updateAmmoDisplay(){ammoCount.textContent=`${currentAmmo}/${currentCapacity}`,ammoCount.classList.remove("ammo-low","ammo-empty"),0===currentAmmo?ammoCount.classList.add("ammo-empty"):currentAmmo>0&&currentAmmo<=5&&ammoCount.classList.add("ammo-low")}
+            function updateRightPanel(e,t){const a=e.find(e=>"unknown"!==e.label),n=t.find((t,a)=>e[a].label!=="unknown");a&&n?(targetIdElem.textContent=a.label,targetConfidenceElem.textContent=`${Math.round(100*(1-a.distance))}%`,threatStatusElem.textContent="CONFIRMED TARGET",targetRangeElem.textContent=`${Math.round(500/(n.detection.box.height*zoomLevel))} m`,shotProbElem.textContent=`${Math.max(0,99-Math.floor(Math.round(500/n.detection.box.height)/5))}%`):(targetIdElem.textContent="---",targetConfidenceElem.textContent="-- %",targetRangeElem.textContent="-- m",aimAdjustElem.textContent="--",shotProbElem.textContent="-- %",threatStatusElem.textContent="ANALYZING...")}
+            async function loadTrainingData(){const e=["Ayush"];return Promise.all(e.map(async e=>{const t=[];for(let a=1;a<=6;a++)try{const n=await faceapi.fetchImage(`./labeled_images/${e}/${a}.jpg`),i=await faceapi.detectSingleFace(n).withFaceLandmarks().withFaceDescriptor();i&&t.push(i.descriptor)}catch(e){}if(0===t.length)throw new Error(`CRITICAL: No training images found for '${e}'.`);return new faceapi.LabeledFaceDescriptors(e,t)}))}
+            async function setupApplication(){const e="./weights";aiStatus.textContent="Loading Models...";await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(e),faceapi.nets.faceLandmark68Net.loadFromUri(e),faceapi.nets.faceRecognitionNet.loadFromUri(e),faceapi.nets.ssdMobilenetv1.loadFromUri(e)]);try{aiStatus.textContent="Training AI...",faceMatcher=new faceapi.FaceMatcher(await loadTrainingData(),.5)}catch(e){return console.error(e),aiStatus.textContent=e.message,void aiStatus.classList.add("error")}aiStatus.textContent="Starting Camera...";try{const t=await navigator.mediaDevices.getUserMedia({video:!0});videoElement.srcObject=t}catch(e){return aiStatus.textContent="CAMERA ERROR",void aiStatus.classList.add("error")}videoElement.addEventListener("play",()=>{aiStatus.style.display="none",startRecognition()})}
+            document.addEventListener("keydown",e=>{"Space"===e.code&&(e.preventDefault(),currentAmmo>0&&(currentAmmo--,updateAmmoDisplay(),shootSound.currentTime=0,shootSound.play(),0===currentAmmo&&(reloadWarning.textContent="RELOAD REQUIRED"))),"Shift"===e.key&&(e.preventDefault(),currentAmmo<currentCapacity&&(currentAmmo=currentCapacity,updateAmmoDisplay(),reloadSound.currentTime=0,reloadSound.play(),reloadWarning.textContent=""))});
+            visionModeSelect.addEventListener("change",e=>{videoContainer.className="normal"===e.target.value?"":`${e.target.value}-mode`});recordButton.addEventListener("click",()=>{if(recordButton.classList.contains("recording"))mediaRecorder.stop(),recordButton.classList.remove("recording"),recordButton.textContent="Start Rec",downloadButton.disabled=!1;else{const e=canvas.captureStream(30);mediaRecorder=new MediaRecorder(e,{mimeType:"video/webm"}),recordedChunks=[],mediaRecorder.ondataavailable=e=>{e.data.size>0&&recordedChunks.push(e.data)},mediaRecorder.start(),recordButton.classList.add("recording"),recordButton.textContent="Stop Rec",downloadButton.disabled=!0}});downloadButton.addEventListener("click",()=>{const e=new Blob(recordedChunks,{type:"video/webm"}),t=URL.createObjectURL(e),a=document.createElement("a");a.style.display="none",a.href=t,a.download=`AiScope-Capture-${Date.now()}.webm`,document.body.appendChild(a),a.click(),setTimeout(()=>{document.body.removeChild(a),window.URL.revokeObjectURL(t)},100),downloadButton.disabled=!0});
+            weatherSelect.addEventListener('change',updateWeatherDisplay);firearmSelect.addEventListener('change',updateFirearmDisplay);updateWeatherDisplay();updateFirearmDisplay();setupApplication();
+        });
+    </script>
+</body>
+</html>
